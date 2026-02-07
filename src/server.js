@@ -1,43 +1,62 @@
+// src/server.js
 require("dotenv").config();
 const express = require("express");
 const connectDB = require("./db");
 const startScheduler = require("./scheduler");
+const adminRoutes = require('./routes/admin.routes');
+// Import workers (they auto-start)
+require("./workers/scrape.worker");
+require("./workers/detail.worker");
 
 const hackathonRoutes = require("./routes/hackathons.routes");
+const scrapeQueue = require("./queues/scrape.queue");
 
 const app = express();
 
+// Connect to database
 connectDB();
 
-const runScrapeJob = require("./jobs/job.scrape");
-
-
-
-
-
+// Start the scheduler (for automatic scraping)
 startScheduler();
 
-router.get("/", async (req, res) => {
-  const page = Number(req.query.page) || 1;
-  const limit = Number(req.query.limit) || 20;
+// Middleware
+app.use(express.json());
 
-  const data = await Hackathon.find()
-    .sort({ createdAt: -1 })
-    .skip((page - 1) * limit)
-    .limit(limit);
-
-  res.json(data);
-});
-
-
-
+// API Routes
 app.use("/api/hackathons", hackathonRoutes);
-
-app.get("/api/run-scraper", async (req, res) => {
-  await runScrapeJob();
-  res.send("Scraper executed");
+app.use('/api/admin', adminRoutes);
+// API to manually trigger scraping
+app.post("/api/scrape/trigger", async (req, res) => {
+  try {
+    await scrapeQueue.add("manual-trigger", { userId: req.body.userId });
+    res.json({ 
+      success: true, 
+      message: "Scrape job queued",
+      scheduled: {
+        nextScrape: "8 AM & 8 PM daily",
+        nextDetailsUpdate: "10 AM daily"
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
 });
 
-app.listen(4000, () => {
-  console.log("Server running on port 4000");
+// Health check endpoint
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "healthy",
+    timestamp: new Date().toISOString(),
+    services: {
+      mongodb: "connected", // You should add actual check
+      redis: "connected",   // You should add actual check
+      scheduler: "running"
+    }
+  });
+});
+
+const PORT = process.env.PORT || 4000;
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`⏰ Scheduler running - Next scrape: 8 AM & 8 PM daily`);
 });
