@@ -1,13 +1,10 @@
 const cron = require("node-cron");
-const runScrapeJob = require("./jobs/job.scrape");
+const scrapeQueue = require("./queues/scrape.queue");
 
 function startScheduler() {
-  // Every 6 hours
   cron.schedule("0 */6 * * *", async () => {
-    await runScrapeJob();
+    await scrapeQueue.add("unstop");
   });
-
-  console.log("Scheduler started");
 }
 
 module.exports = startScheduler;
